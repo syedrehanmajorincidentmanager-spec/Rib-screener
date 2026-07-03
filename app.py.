@@ -1,0 +1,66 @@
+import streamlit as st
+import yfinance as yf
+import pandas as pd
+
+# Page setup for mobile screens
+st.set_page_config(page_title="RIB Screener", page_icon="🚀", layout="wide")
+
+st.markdown("<h1 style='text-align: center; color: #004B87;'>📊 RIB SCREENER</h1>", unsafe_allow_html=True)
+st.markdown("<h4 style='text-align: center; color: #555555;'>Rehan's Intraday Booster</h4>", unsafe_allow_html=True)
+
+# Top active F&O Tickers
+tickers = [
+    "RELIANCE.NS", "TCS.NS", "HDFCBANK.NS", "ICICIBANK.NS", "INFY.NS", 
+    "SBIN.NS", "BHARTIARTL.NS", "LTIM.NS", "ITC.NS", "MARUTI.NS",
+    "TATASTEEL.NS", "AXISBANK.NS", "HINDUNILVR.NS", "BAJFINANCE.NS", "LT.NS"
+]
+
+all_data = []
+
+for ticker in tickers:
+    try:
+        stock = yf.Ticker(ticker)
+        df = stock.history(period="1d", interval="5m")
+        
+        if not df.empty:
+            latest_price = df['Close'].iloc[-1]
+            prev_close = df['Open'].iloc[0]
+            pct_change = ((latest_price - prev_close) / prev_close) * 100
+            total_volume = df['Volume'].sum()
+            
+            # Extract live Open Interest data from options chain
+            opt_dates = stock.options
+            if opt_dates:
+                chain = stock.option_chain(opt_dates[0])
+                total_oi = chain.calls['openInterest'].sum() + chain.puts['openInterest'].sum()
+            else:
+                total_oi = 0
+
+            all_data.append({
+                "Stock": ticker.replace(".NS", ""),
+                "Price": round(latest_price, 2),
+                "Change %": round(pct_change, 2),
+                "Volume": total_volume,
+                "OI": int(total_oi)
+            })
+    except:
+        continue
+
+main_df = pd.DataFrame(all_data)
+
+# Filtering out any low volume stocks 
+volume_cutoff = main_df["Volume"].median()
+active_stocks = main_df[main_df["Volume"] >= volume_cutoff]
+
+# Render data blocks side by side
+col1, col2 = st.columns(2)
+
+with col1:
+    st.markdown("### 🟢 Top 10 Gainers (High Vol + OI)")
+    top_gainers = active_stocks.sort_values(by="Change %", ascending=False).head(10)
+    st.dataframe(top_gainers.reset_index(drop=True), use_container_width=True)
+
+with col2:
+    st.markdown("### 🔴 Top 10 Losers (High Vol + OI)")
+    top_losers = active_stocks.sort_values(by="Change %", ascending=True).head(10)
+    st.dataframe(top_losers.reset_index(drop=True), use_container_width=True)
